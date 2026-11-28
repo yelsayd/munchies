@@ -23,6 +23,10 @@ const BLIP_VOL_OTHER_DB := -26.0
 const CAM3D_HEIGHT_MULT := 9.0
 const CAM3D_BACK_MULT := 11.0
 const CAM3D_BASE_M := 6.0
+## Match-start countdown: one second per digit, then a short "Go!" flash.
+const COUNTDOWN_BEAT_SEC := 1.0
+const COUNTDOWN_GO_SEC := 0.45
+const COUNTDOWN_DIGITS := ["5", "4", "3", "2", "1"]
 
 enum Screen { SETUP, PLAYING, ENDED }
 enum SetupFocus { MODES, SLOTS }
@@ -50,6 +54,9 @@ enum PauseChoice { RESUME, RESTART, EXIT }
 @onready var end_hint: Label = $HUD/EndCard/Margin/VBox/EndHint
 @onready var pause_overlay: Control = $HUD/Pause
 @onready var pause_list: ItemList = $HUD/Pause/Panel/Margin/VBox/PauseList
+@onready var countdown_overlay: Control = $HUD/Countdown
+@onready var countdown_label: Label = $HUD/Countdown/Center/VBox/CountdownLabel
+@onready var countdown_hint: Label = $HUD/Countdown/Center/VBox/CountdownHint
 @onready var blip_player: AudioStreamPlayer = $BlipPlayer
 @onready var split_layer: CanvasLayer = $SplitLayer
 
@@ -64,6 +71,11 @@ var _slot_cursor: int = 1
 var _slots: PackedStringArray = MatchConfig.default_slots(4)
 var _menu_stick_cd: float = 0.0
 var _menu_stick_armed: bool = true
+## Match-start countdown: digits then Go!; sim stays frozen until it ends.
+var _countdown_active := false
+var _countdown_index: int = 0
+var _countdown_phase_t: float = 0.0
+var _countdown_can_skip := false
 ## Presentation-only swallow ghosts: {x,y,radius,tier,scale,age,drop,hole_id,...}
 var swallow_tweens: Array = []
 ## Rim grow flash (seconds remaining) — not tied to every swallow.
@@ -93,6 +105,7 @@ func _ready() -> void:
 	pane_host.offset_top = 0.0
 	split_layer.visible = false
 	pause_overlay.visible = false
+	countdown_overlay.visible = false
 	timer_panel.visible = false
 	# Script owns ↑↓; ItemLists must not also consume ui_up/ui_down via focus.
 	setup_list.focus_mode = Control.FOCUS_NONE
@@ -172,6 +185,7 @@ func _refresh_slot_list() -> void:
 
 func _show_setup() -> void:
 	_screen = Screen.SETUP
+	_clear_countdown()
 	_set_paused(false)
 	_teardown_panes()
 	split_layer.visible = false
@@ -247,11 +261,79 @@ func _start_match() -> void:
 	end_panel.visible = false
 	_rebuild_panes()
 	split_layer.visible = true
+	_begin_countdown()
 	_update_hud()
+
+
+func _begin_countdown() -> void:
+	_countdown_active = true
+	_countdown_index = 0
+	_countdown_phase_t = 0.0
+	_countdown_can_skip = _human_hole_count() <= 1
+	countdown_overlay.visible = true
+	_refresh_countdown_label()
+
+
+func _clear_countdown() -> void:
+	_countdown_active = false
+	_countdown_index = 0
+	_countdown_phase_t = 0.0
+	_countdown_can_skip = false
+	if countdown_overlay != null:
+		countdown_overlay.visible = false
+
+
+func _refresh_countdown_label() -> void:
+	if _countdown_index < COUNTDOWN_DIGITS.size():
+		countdown_label.text = COUNTDOWN_DIGITS[_countdown_index]
+	else:
+		countdown_label.text = "Go!"
+	countdown_hint.visible = _countdown_can_skip and _countdown_index < COUNTDOWN_DIGITS.size()
+	if countdown_hint.visible:
+		countdown_hint.text = "Any key / A to skip"
+
+
+func _finish_countdown() -> void:
+	_clear_countdown()
+	_update_hud()
+
+
+func _skip_countdown() -> void:
+	if not _countdown_active or not _countdown_can_skip:
+		return
+	_finish_countdown()
+
+
+func _process_countdown(dt: float) -> void:
+	## Solo pad path: A / confirm. Keyboard any-key skip is in `_unhandled_input`.
+	if _countdown_can_skip and Input.is_action_just_pressed("confirm"):
+		_skip_countdown()
+		return
+
+	_countdown_phase_t += dt
+	var beat := COUNTDOWN_BEAT_SEC if _countdown_index < COUNTDOWN_DIGITS.size() else COUNTDOWN_GO_SEC
+	if _countdown_phase_t < beat:
+		return
+	_countdown_phase_t = 0.0
+	_countdown_index += 1
+	if _countdown_index > COUNTDOWN_DIGITS.size():
+		_finish_countdown()
+		return
+	_refresh_countdown_label()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	## Solo: any keyboard key skips. Pad confirm is handled in `_process_countdown`.
+	if not _countdown_active or not _countdown_can_skip:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		_skip_countdown()
+		get_viewport().set_input_as_handled()
 
 
 func _show_end_card() -> void:
 	_screen = Screen.ENDED
+	_clear_countdown()
 	end_dim.visible = true
 	end_panel.visible = true
 	end_title.text = sim.match_end_reason
@@ -372,6 +454,16 @@ func _process_playing(dt: float) -> void:
 	if _paused:
 		_process_pause_menu(dt)
 		_update_hud()
+		return
+
+	# Countdown freezes the sim (and pause) until digits + Go! finish — or solo skip.
+	if _countdown_active:
+		_process_countdown(dt)
+		_sync_pane_sizes()
+		_update_cameras(dt)
+		_update_hud()
+		if world3d != null and world3d.has_method("sync_from_sim"):
+			world3d.sync_from_sim()
 		return
 
 	# Shared pause: Esc / Start / B freezes the whole sim.
@@ -915,7 +1007,7 @@ func _update_hud() -> void:
 	if not status.is_empty():
 		timer_label.text = status
 
-	if _paused:
+	if _paused or _countdown_active:
 		hint_label.text = ""
 	elif sim.config.mode == MatchConfig.Mode.UNLIMITED:
 		hint_label.text = "Esc / Start pause"
