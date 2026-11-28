@@ -60,6 +60,10 @@ Slot **1** is always **P1 (WASD / pad)**. On slots 2–4, cycle **Bot → Empty 
 godot --headless --path . -s res://tests/test_sim.gd
 ```
 
+## Audio
+
+Swallow SFX lives in `audio/swallow_blip.wav`. Match music is an **original synthesized** looping play-bed (`audio/play_bed.wav`) — no third-party samples or CC0 packs. Regenerate with `python3 tools/gen_play_bed.py`. Volume is `MUSIC_VOL_DB` in `scripts/main.gd` (default `-28`, under swallow blips).
+
 ## Layout
 
 | Path | Role |
@@ -70,6 +74,8 @@ godot --headless --path . -s res://tests/test_sim.gd
 | `scripts/main.gd` | Setup / slots / dual keyboard+pad + bots / 3D pane(s) / pause / end card |
 | `scripts/world_view_3d.gd` | Presentation-only Node3D meshes synced from sim each frame |
 | `scenes/main.tscn` | Main scene |
+| `audio/play_bed.wav` | Original synthesized looping play-bed (quiet; under SFX) |
+| `tools/gen_play_bed.py` | Regenerates `play_bed.wav` |
 | `tests/test_sim.gd` | Headless rule checks |
 
 ## Workflow

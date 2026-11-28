@@ -19,6 +19,8 @@ const PANE_GAP := 3.0
 ## Swallow blip: your hole loud, rivals duck so yours stays clear.
 const BLIP_VOL_MINE_DB := -5.0
 const BLIP_VOL_OTHER_DB := -26.0
+## Quiet looping play-bed under SFX. Tweak this if the bed feels too loud/soft.
+const MUSIC_VOL_DB := -28.0
 ## 3D camera: height / back offset in hole-radii (tilted chase).
 const CAM3D_HEIGHT_MULT := 9.0
 const CAM3D_BACK_MULT := 11.0
@@ -58,6 +60,7 @@ enum PauseChoice { RESUME, RESTART, EXIT }
 @onready var countdown_label: Label = $HUD/Countdown/Center/VBox/CountdownLabel
 @onready var countdown_hint: Label = $HUD/Countdown/Center/VBox/CountdownHint
 @onready var blip_player: AudioStreamPlayer = $BlipPlayer
+@onready var music_player: AudioStreamPlayer = $MusicPlayer
 @onready var split_layer: CanvasLayer = $SplitLayer
 
 var sim: MunchiesSim
@@ -117,6 +120,7 @@ func _ready() -> void:
 	_build_pause_list()
 	_build_setup_list()
 	_refresh_slot_list()
+	_configure_music()
 	_show_setup()
 
 
@@ -202,6 +206,7 @@ func _show_setup() -> void:
 	_apply_setup_focus()
 	_refresh_slot_list()
 	setup_list.select(_mode_index)
+	_sync_music()
 
 
 func _apply_setup_focus() -> void:
@@ -254,15 +259,17 @@ func _start_match() -> void:
 	for h_v in sim.holes:
 		var h: Dictionary = h_v
 		_last_grow_radius[int(h["id"])] = float(h["radius"])
-	_set_paused(false)
 	_screen = Screen.PLAYING
+	## Countdown before unpause sync so restart does not flash the bed early.
+	_begin_countdown()
+	_set_paused(false)
 	setup_panel.visible = false
 	end_dim.visible = false
 	end_panel.visible = false
 	_rebuild_panes()
 	split_layer.visible = true
-	_begin_countdown()
 	_update_hud()
+	_sync_music()
 
 
 func _begin_countdown() -> void:
@@ -296,6 +303,7 @@ func _refresh_countdown_label() -> void:
 func _finish_countdown() -> void:
 	_clear_countdown()
 	_update_hud()
+	_sync_music()
 
 
 func _skip_countdown() -> void:
@@ -354,6 +362,7 @@ func _show_end_card() -> void:
 		place += 1
 	end_scores.text = "\n".join(lines)
 	end_hint.text = "A / Enter / Start — back to setup"
+	_sync_music()
 
 
 func _process(dt: float) -> void:
@@ -510,6 +519,41 @@ func _set_paused(paused: bool) -> void:
 		_pause_cursor = 0
 		pause_list.select(_pause_cursor)
 		_reset_menu_stick()
+	_sync_music()
+
+
+func _configure_music() -> void:
+	## Original synthesized bed in audio/play_bed.wav; loop + quiet bus under SFX.
+	if music_player == null:
+		return
+	music_player.volume_db = MUSIC_VOL_DB
+	var stream := music_player.stream
+	if stream is AudioStreamWAV:
+		var wav := stream as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = -1
+
+
+func _sync_music() -> void:
+	## Play-bed only while a match is live (after countdown). Mute on pause; stop elsewhere.
+	if music_player == null or music_player.stream == null:
+		return
+	if _screen != Screen.PLAYING or _countdown_active:
+		## New match countdown restarts the bed from the top; setup/end silence it.
+		music_player.stop()
+		music_player.stream_paused = false
+		return
+	if _paused:
+		if music_player.playing:
+			music_player.stream_paused = true
+		return
+	if music_player.playing and music_player.stream_paused:
+		music_player.stream_paused = false
+		return
+	if not music_player.playing:
+		music_player.stream_paused = false
+		music_player.play()
 
 
 func _reset_menu_stick() -> void:
