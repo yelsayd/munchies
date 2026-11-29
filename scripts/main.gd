@@ -19,8 +19,8 @@ const PANE_GAP := 3.0
 ## Swallow blip: your hole loud, rivals duck so yours stays clear.
 const BLIP_VOL_MINE_DB := -5.0
 const BLIP_VOL_OTHER_DB := -26.0
-## Quiet looping play-bed under SFX. Tweak this if the bed feels too loud/soft.
-const MUSIC_VOL_DB := -28.0
+## Looping play-bed under SFX. Soft bed + −28 was inaudible; sit under human blips (−5).
+const MUSIC_VOL_DB := -12.0
 ## 3D camera: height / back offset in hole-radii (tilted chase).
 const CAM3D_HEIGHT_MULT := 9.0
 const CAM3D_BACK_MULT := 11.0
@@ -523,9 +523,10 @@ func _set_paused(paused: bool) -> void:
 
 
 func _configure_music() -> void:
-	## Original synthesized bed in audio/play_bed.wav; loop + quiet bus under SFX.
+	## Original synthesized bed in audio/play_bed.wav; loop on Master under SFX.
 	if music_player == null:
 		return
+	music_player.bus = &"Master"
 	music_player.volume_db = MUSIC_VOL_DB
 	var stream := music_player.stream
 	if stream is AudioStreamWAV:
@@ -539,6 +540,7 @@ func _sync_music() -> void:
 	## Play-bed only while a match is live (after countdown). Mute on pause; stop elsewhere.
 	if music_player == null or music_player.stream == null:
 		return
+	music_player.volume_db = MUSIC_VOL_DB
 	if _screen != Screen.PLAYING or _countdown_active:
 		## New match countdown restarts the bed from the top; setup/end silence it.
 		music_player.stop()
@@ -553,7 +555,7 @@ func _sync_music() -> void:
 		return
 	if not music_player.playing:
 		music_player.stream_paused = false
-		music_player.play()
+		music_player.play(0.0)
 
 
 func _reset_menu_stick() -> void:

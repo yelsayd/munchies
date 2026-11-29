@@ -17,7 +17,7 @@ ROOT = 65.41
 FIFTH = 98.00
 OCT = 130.81
 SOFT = 196.00
-TARGET_PEAK = 0.22
+TARGET_PEAK = 0.42
 OUT = Path(__file__).resolve().parents[1] / "audio" / "play_bed.wav"
 
 
