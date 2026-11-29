@@ -62,7 +62,7 @@ godot --headless --path . -s res://tests/test_sim.gd
 
 ## Audio
 
-Swallow SFX lives in `audio/swallow_blip.wav`. Match music is an **original synthesized** looping play-bed (`audio/play_bed.wav`) — no third-party samples or CC0 packs. Regenerate with `python3 tools/gen_play_bed.py`. Volume is `MUSIC_VOL_DB` in `scripts/main.gd` (default `-8`, under human swallow blips at `-5`).
+Swallow SFX lives in `audio/swallow_blip.wav`. Match music is **Catchy Swing** by Doge (`audio/play_bed.ogg`) — [CC0](https://creativecommons.org/publicdomain/zero/1.0/) from [OpenGameArt](https://opengameart.org/content/catchy-swing) (loopable couch/jam track). Volume is `MUSIC_VOL_DB` in `scripts/main.gd` (default `-8`, under human swallow blips at `-5`).
 
 ## Layout
 
@@ -74,8 +74,7 @@ Swallow SFX lives in `audio/swallow_blip.wav`. Match music is an **original synt
 | `scripts/main.gd` | Setup / slots / dual keyboard+pad + bots / 3D pane(s) / pause / end card |
 | `scripts/world_view_3d.gd` | Presentation-only Node3D meshes synced from sim each frame |
 | `scenes/main.tscn` | Main scene |
-| `audio/play_bed.wav` | Original synthesized looping play-bed (quiet; under SFX) |
-| `tools/gen_play_bed.py` | Regenerates `play_bed.wav` |
+| `audio/play_bed.ogg` | Catchy Swing (Doge, CC0) looping play-bed under SFX |
 | `tests/test_sim.gd` | Headless rule checks |
 
 ## Workflow

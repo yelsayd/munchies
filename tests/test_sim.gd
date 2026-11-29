@@ -468,43 +468,57 @@ func _check_dual_keyboard_slots() -> int:
 
 
 func _check_play_bed_loop_playback() -> int:
-	## LOOP_FORWARD with loop_end=-1 makes AudioStreamPlayer.play() silent on Godot 4.x.
-	var stream: AudioStream = load("res://audio/play_bed.wav")
-	if stream == null or not (stream is AudioStreamWAV):
-		print("FAIL play_bed.wav missing or not AudioStreamWAV")
+	## Play-bed is CC0 OGG with loop=true. Still guard the old WAV loop_end=-1 pitfall.
+	var stream: AudioStream = load("res://audio/play_bed.ogg")
+	if stream == null or not (stream is AudioStreamOggVorbis):
+		print("FAIL play_bed.ogg missing or not AudioStreamOggVorbis")
 		return 1
-	var wav := stream as AudioStreamWAV
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_begin = 0
-	var frames := int(round(wav.get_length() * float(wav.mix_rate)))
-	if frames < 1000:
-		print("FAIL play_bed too short: frames=", frames, " len=", wav.get_length())
+	var ogg := stream as AudioStreamOggVorbis
+	ogg.loop = true
+	if ogg.get_length() < 2.0:
+		print("FAIL play_bed too short: len=", ogg.get_length())
 		return 1
-	wav.loop_end = frames
 	var player := AudioStreamPlayer.new()
 	root.add_child(player)
-	player.stream = wav
+	player.stream = ogg
 	player.volume_db = -8.0
 	player.bus = &"Master"
 	player.play(0.0)
 	await create_timer(0.35).timeout
 	var good_pos := player.get_playback_position()
 	if not player.playing:
-		print("FAIL MusicPlayer did not start with explicit loop_end")
+		print("FAIL MusicPlayer did not start with looped OGG")
 		player.queue_free()
 		return 1
 	if good_pos < 0.02:
 		print("FAIL music playback position stuck: ", good_pos)
 		player.queue_free()
 		return 1
-	# Negative control: loop_end=-1 must not be used (playback stalls / silent).
-	player.stop()
-	wav.loop_end = -1
-	player.play(0.0)
-	await create_timer(0.25).timeout
-	var bad_pos := player.get_playback_position()
-	var bad_playing := player.playing
 	player.queue_free()
+	# Negative control: WAV LOOP_FORWARD with loop_end=-1 must stay silent (fbe2012).
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	wav.stereo = false
+	var n := 22050
+	var pcm := PackedByteArray()
+	pcm.resize(n * 2)
+	for i in n:
+		var s := int(sin(float(i) * 0.05) * 8000.0)
+		pcm[i * 2] = s & 0xff
+		pcm[i * 2 + 1] = (s >> 8) & 0xff
+	wav.data = pcm
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = -1
+	var bad_player := AudioStreamPlayer.new()
+	root.add_child(bad_player)
+	bad_player.stream = wav
+	bad_player.play(0.0)
+	await create_timer(0.25).timeout
+	var bad_pos := bad_player.get_playback_position()
+	var bad_playing := bad_player.playing
+	bad_player.queue_free()
 	if bad_playing and bad_pos > 0.05:
 		print("FAIL unexpected: loop_end=-1 advanced; Godot behavior changed?")
 		return 1
@@ -560,7 +574,7 @@ func _check_dual_pane_shared_world() -> int:
 			print("FAIL pane ", i, " camera not bound to SubViewport")
 			main.queue_free()
 			return 1
-	# Music configures a real loop end and starts after countdown.
+	# Music loops (OGG loop=true) and starts after countdown.
 	main.call("_finish_countdown")
 	await process_frame
 	await create_timer(0.15).timeout
@@ -569,9 +583,9 @@ func _check_dual_pane_shared_world() -> int:
 		print("FAIL music not playing after countdown")
 		main.queue_free()
 		return 1
-	var st := mp.stream as AudioStreamWAV
-	if st == null or st.loop_end <= st.loop_begin:
-		print("FAIL music loop_end not configured: ", st.loop_end if st else -1)
+	var st := mp.stream as AudioStreamOggVorbis
+	if st == null or not st.loop:
+		print("FAIL music OGG loop not configured")
 		main.queue_free()
 		return 1
 	if mp.get_playback_position() < 0.02:

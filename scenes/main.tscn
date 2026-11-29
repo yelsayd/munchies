@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="AudioStream" path="res://audio/swallow_blip.wav" id="3_blip"]
 [ext_resource type="Script" path="res://scripts/world_view_3d.gd" id="4_world3d"]
-[ext_resource type="AudioStream" path="res://audio/play_bed.wav" id="5_music"]
+[ext_resource type="AudioStream" path="res://audio/play_bed.ogg" id="5_music"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hudpanel"]
 bg_color = Color(0.035, 0.04, 0.048, 0.72)

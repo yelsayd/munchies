@@ -523,15 +523,18 @@ func _set_paused(paused: bool) -> void:
 
 
 func _configure_music() -> void:
-	## Original synthesized bed in audio/play_bed.wav; loop on Master under SFX.
-	## Godot 4 rejects LOOP_FORWARD with loop_end=-1 (play() no-ops / silent).
+	## CC0 play-bed (audio/play_bed.ogg); loop on Master under SFX.
+	## WAV path keeps the fbe2012 loop_end fix (LOOP_FORWARD + loop_end=-1 is silent).
+	## OGG uses AudioStreamOggVorbis.loop — import also sets loop=true.
 	if music_player == null:
 		return
 	music_player.bus = &"Master"
 	music_player.volume_db = MUSIC_VOL_DB
 	music_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	var stream := music_player.stream
-	if stream is AudioStreamWAV:
+	if stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = true
+	elif stream is AudioStreamWAV:
 		var wav := stream as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin = 0
