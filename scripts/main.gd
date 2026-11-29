@@ -19,8 +19,8 @@ const PANE_GAP := 3.0
 ## Swallow blip: your hole loud, rivals duck so yours stays clear.
 const BLIP_VOL_MINE_DB := -5.0
 const BLIP_VOL_OTHER_DB := -26.0
-## Looping play-bed under SFX. Soft bed + −28 was inaudible; sit under human blips (−5).
-const MUSIC_VOL_DB := -12.0
+## Looping play-bed under SFX. Sit under human blips (−5); keep clearly audible.
+const MUSIC_VOL_DB := -8.0
 ## 3D camera: height / back offset in hole-radii (tilted chase).
 const CAM3D_HEIGHT_MULT := 9.0
 const CAM3D_BACK_MULT := 11.0
@@ -524,16 +524,19 @@ func _set_paused(paused: bool) -> void:
 
 func _configure_music() -> void:
 	## Original synthesized bed in audio/play_bed.wav; loop on Master under SFX.
+	## Godot 4 rejects LOOP_FORWARD with loop_end=-1 (play() no-ops / silent).
 	if music_player == null:
 		return
 	music_player.bus = &"Master"
 	music_player.volume_db = MUSIC_VOL_DB
+	music_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	var stream := music_player.stream
 	if stream is AudioStreamWAV:
 		var wav := stream as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin = 0
-		wav.loop_end = -1
+		var frames := int(round(wav.get_length() * float(wav.mix_rate)))
+		wav.loop_end = maxi(frames, 1)
 
 
 func _sync_music() -> void:
@@ -739,6 +742,7 @@ func _tick_presentation(dt: float) -> void:
 
 
 func _teardown_panes() -> void:
+	## World stays on World3DHold (root World3D) so every pane can see it.
 	if world3d != null and is_instance_valid(world3d) and world3d.get_parent() != world3d_hold:
 		world3d.reparent(world3d_hold)
 	for child in pane_host.get_children():
@@ -746,20 +750,53 @@ func _teardown_panes() -> void:
 	_panes.clear()
 
 
+func _ensure_world_lighting() -> void:
+	## Soft daylight lives with the shared world (not inside one SubViewport).
+	if world3d == null or not is_instance_valid(world3d):
+		return
+	if world3d.get_node_or_null("WorldEnvironment") != null:
+		return
+	var env := WorldEnvironment.new()
+	env.name = "WorldEnvironment"
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.45, 0.58, 0.72)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.55, 0.60, 0.58)
+	environment.ambient_light_energy = 0.55
+	env.environment = environment
+	world3d.add_child(env)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-48, 35, 0)
+	sun.light_energy = 1.15
+	sun.shadow_enabled = false
+	world3d.add_child(sun)
+
+
 func _rebuild_panes() -> void:
 	_teardown_panes()
-	## One pane per human hole (solo fullscreen, dual side-by-side). Shared World3D.
+	## One pane per human hole (solo fullscreen, dual side-by-side).
+	## SubViewports inherit the root World3D; scene content stays on World3DHold.
+	## (own_world_3d + assigning .world_3d left P2 on an empty parent world → black pane.)
 	var follows: Array = _human_holes()
 	if follows.is_empty() and not sim.holes.is_empty():
 		follows = [sim.holes[0]]
 	if follows.is_empty():
 		return
 
+	_ensure_world_lighting()
+	if world3d.get_parent() != world3d_hold:
+		world3d.reparent(world3d_hold)
+	if world3d.has_method("clear_presentation"):
+		world3d.clear_presentation()
+	world3d.set("host", self)
+
 	var n: int = follows.size()
 	var layout := _make_layout(n)
 	pane_host.add_child(layout)
 
-	var shared_world: World3D = null
 	for i in n:
 		var follow: Dictionary = follows[i]
 		var cell: Control = layout.get_node("Cell%d" % i) as Control
@@ -780,38 +817,11 @@ func _rebuild_panes() -> void:
 		sv.transparent_bg = false
 		sv.handle_input_locally = false
 		sv.gui_disable_input = true
+		sv.own_world_3d = false
 		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		sv.msaa_3d = Viewport.MSAA_4X
 		sv.size = Vector2i(2, 2)
 		svc.add_child(sv)
-
-		if i == 0:
-			sv.own_world_3d = true
-			# Soft daylight so meshes read without a baked env resource.
-			var env := WorldEnvironment.new()
-			var environment := Environment.new()
-			environment.background_mode = Environment.BG_COLOR
-			environment.background_color = Color(0.45, 0.58, 0.72)
-			environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			environment.ambient_light_color = Color(0.55, 0.60, 0.58)
-			environment.ambient_light_energy = 0.55
-			env.environment = environment
-			sv.add_child(env)
-
-			var sun := DirectionalLight3D.new()
-			sun.rotation_degrees = Vector3(-48, 35, 0)
-			sun.light_energy = 1.15
-			sun.shadow_enabled = false
-			sv.add_child(sun)
-
-			world3d.reparent(sv)
-			if world3d.has_method("clear_presentation"):
-				world3d.clear_presentation()
-			world3d.set("host", self)
-			shared_world = sv.world_3d
-		else:
-			sv.own_world_3d = false
-			sv.world_3d = shared_world
 
 		var cam := Camera3D.new()
 		cam.current = true

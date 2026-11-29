@@ -3,6 +3,10 @@ extends SceneTree
 ##   godot --headless --path . -s res://tests/test_sim.gd
 
 func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
 	var probe := MunchiesSim.new()
 	if probe == null:
 		print("FAIL: MunchiesSim failed to instantiate (script compile error)")
@@ -23,6 +27,8 @@ func _init() -> void:
 	failed += _check_match_config_flags()
 	failed += _check_setup_slots_optional_bots()
 	failed += _check_dual_keyboard_slots()
+	failed += await _check_play_bed_loop_playback()
+	failed += await _check_dual_pane_shared_world()
 	failed += _check_timer_ends()
 	failed += _check_score_target_ends()
 	failed += _check_map_cleared_ends()
@@ -458,6 +464,122 @@ func _check_dual_keyboard_slots() -> int:
 		print("FAIL SLOT_BOT should not be human")
 		return 1
 	print("ok dual keyboard slots")
+	return 0
+
+
+func _check_play_bed_loop_playback() -> int:
+	## LOOP_FORWARD with loop_end=-1 makes AudioStreamPlayer.play() silent on Godot 4.x.
+	var stream: AudioStream = load("res://audio/play_bed.wav")
+	if stream == null or not (stream is AudioStreamWAV):
+		print("FAIL play_bed.wav missing or not AudioStreamWAV")
+		return 1
+	var wav := stream as AudioStreamWAV
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	var frames := int(round(wav.get_length() * float(wav.mix_rate)))
+	if frames < 1000:
+		print("FAIL play_bed too short: frames=", frames, " len=", wav.get_length())
+		return 1
+	wav.loop_end = frames
+	var player := AudioStreamPlayer.new()
+	root.add_child(player)
+	player.stream = wav
+	player.volume_db = -8.0
+	player.bus = &"Master"
+	player.play(0.0)
+	await create_timer(0.35).timeout
+	var good_pos := player.get_playback_position()
+	if not player.playing:
+		print("FAIL MusicPlayer did not start with explicit loop_end")
+		player.queue_free()
+		return 1
+	if good_pos < 0.02:
+		print("FAIL music playback position stuck: ", good_pos)
+		player.queue_free()
+		return 1
+	# Negative control: loop_end=-1 must not be used (playback stalls / silent).
+	player.stop()
+	wav.loop_end = -1
+	player.play(0.0)
+	await create_timer(0.25).timeout
+	var bad_pos := player.get_playback_position()
+	var bad_playing := player.playing
+	player.queue_free()
+	if bad_playing and bad_pos > 0.05:
+		print("FAIL unexpected: loop_end=-1 advanced; Godot behavior changed?")
+		return 1
+	print("ok play-bed loop playback")
+	return 0
+
+
+func _check_dual_pane_shared_world() -> int:
+	## Dual humans: both SubViewports inherit root World3D; world node stays off panes.
+	var packed: PackedScene = load("res://scenes/main.tscn")
+	if packed == null:
+		print("FAIL main.tscn missing")
+		return 1
+	var main: Node = packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	main.set("_slots", PackedStringArray([
+		MatchConfig.SLOT_KEYBOARD,
+		MatchConfig.SLOT_KEYBOARD_P2,
+		MatchConfig.SLOT_BOT,
+		MatchConfig.SLOT_BOT,
+	]))
+	main.call("_start_match")
+	await process_frame
+	await process_frame
+	var panes: Array = main.get("_panes")
+	if panes.size() != 2:
+		print("FAIL expected 2 panes, got ", panes.size())
+		main.queue_free()
+		return 1
+	var world3d: Node3D = main.get("world3d")
+	var hold: Node = main.get("world3d_hold")
+	if world3d.get_parent() != hold:
+		print("FAIL world3d should stay on World3DHold, parent=", world3d.get_parent())
+		main.queue_free()
+		return 1
+	if world3d.get_node_or_null("WorldEnvironment") == null or world3d.get_node_or_null("Sun") == null:
+		print("FAIL shared lighting missing on world3d")
+		main.queue_free()
+		return 1
+	for i in panes.size():
+		var sv: SubViewport = panes[i]["viewport"]
+		var cam: Camera3D = panes[i]["camera"]
+		if sv.own_world_3d:
+			print("FAIL pane ", i, " should not own a World3D")
+			main.queue_free()
+			return 1
+		if cam == null or not cam.current:
+			print("FAIL pane ", i, " missing current camera")
+			main.queue_free()
+			return 1
+		if sv.get_camera_3d() != cam:
+			print("FAIL pane ", i, " camera not bound to SubViewport")
+			main.queue_free()
+			return 1
+	# Music configures a real loop end and starts after countdown.
+	main.call("_finish_countdown")
+	await process_frame
+	await create_timer(0.15).timeout
+	var mp: AudioStreamPlayer = main.get("music_player")
+	if mp == null or not mp.playing:
+		print("FAIL music not playing after countdown")
+		main.queue_free()
+		return 1
+	var st := mp.stream as AudioStreamWAV
+	if st == null or st.loop_end <= st.loop_begin:
+		print("FAIL music loop_end not configured: ", st.loop_end if st else -1)
+		main.queue_free()
+		return 1
+	if mp.get_playback_position() < 0.02:
+		print("FAIL music position not advancing after countdown: ", mp.get_playback_position())
+		main.queue_free()
+		return 1
+	main.queue_free()
+	print("ok dual pane shared world + music")
 	return 0
 
 

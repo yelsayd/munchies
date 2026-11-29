@@ -24,7 +24,7 @@ const HOLE_RIM_Y := 0.16
 const HOLE_FLASH_Y := 0.185
 const LANE_Y := 0.095
 
-## Set by main.gd (World3D may live under a SubViewport).
+## Set by main.gd (world stays on the root World3D; panes only hold cameras).
 var host: Node = null
 
 var _static_seed: int = -1

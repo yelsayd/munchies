@@ -62,7 +62,7 @@ godot --headless --path . -s res://tests/test_sim.gd
 
 ## Audio
 
-Swallow SFX lives in `audio/swallow_blip.wav`. Match music is an **original synthesized** looping play-bed (`audio/play_bed.wav`) — no third-party samples or CC0 packs. Regenerate with `python3 tools/gen_play_bed.py`. Volume is `MUSIC_VOL_DB` in `scripts/main.gd` (default `-12`, under human swallow blips at `-5`).
+Swallow SFX lives in `audio/swallow_blip.wav`. Match music is an **original synthesized** looping play-bed (`audio/play_bed.wav`) — no third-party samples or CC0 packs. Regenerate with `python3 tools/gen_play_bed.py`. Volume is `MUSIC_VOL_DB` in `scripts/main.gd` (default `-8`, under human swallow blips at `-5`).
 
 ## Layout
 
