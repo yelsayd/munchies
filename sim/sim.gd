@@ -54,7 +54,9 @@ const BUILDING_HEIGHT_MULT := 2.2
 const BLOCK_WIDTH_MULT := 1.8
 const BLOCK_HEIGHT_MULT := 2.8
 
-const PLAYER_EAT_RATIO := 0.80
+## Hole-vs-hole size gate (stricter than props). Victim radius must be ≤ this × attacker.
+## 0.85 → edible when victim/attacker mass ≤ ~0.72 (radius = √mass). Was 0.80 (~0.64 mass).
+const PLAYER_EAT_RATIO := 0.85
 const PLAYER_SUCTION_MULT := 1.35
 const PLAYER_CONSUME_MULT := 0.55
 const PLAYER_PULL_ACCEL := 16.0

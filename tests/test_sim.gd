@@ -42,6 +42,7 @@ func _run() -> void:
 	failed += _check_spawn_no_overlap()
 	failed += _check_people_and_lamps()
 	failed += _check_player_swallow()
+	failed += _check_player_swallow_modest_lead()
 	failed += _check_cover_to_swallow()
 	failed += _check_building_tip_and_fall()
 
@@ -975,6 +976,51 @@ func _check_player_swallow() -> int:
 		print("FAIL unlimited should not swallow players")
 		return 1
 	print("ok player swallow")
+	return 0
+
+
+func _check_player_swallow_modest_lead() -> int:
+	## ~31% mass lead (score-like 2787 vs 1930): radius ratio ~0.83 must eat at PLAYER_EAT_RATIO 0.85.
+	var cfg := MatchConfig.for_mode(MatchConfig.Mode.LAST_STANDING, 2)
+	var sim := MunchiesSim.new()
+	sim.setup_empty(1, 40.0)
+	sim.config = cfg
+	sim.holes.clear()
+	sim.holes.append(MunchiesSim.make_hole(1, 0.0, 0.0, false, 0))
+	sim.holes.append(MunchiesSim.make_hole(2, 0.2, 0.0, true, 1))
+	var big: Dictionary = sim.holes[0]
+	var small: Dictionary = sim.holes[1]
+	big["mass"] = 278.7
+	big["radius"] = sqrt(278.7)
+	small["mass"] = 193.0
+	small["radius"] = sqrt(193.0)
+	assert(float(small["radius"]) / float(big["radius"]) > 0.80)
+	assert(float(small["radius"]) <= float(big["radius"]) * MunchiesSim.PLAYER_EAT_RATIO)
+	var eliminated := false
+	for i in 240:
+		for e in sim.step({1: Vector2.ZERO, 2: Vector2.ZERO}, 1.0 / 60.0):
+			if e["kind"] == MunchiesSim.EVENT_ELIMINATED:
+				eliminated = true
+	if not eliminated or bool(small["alive"]):
+		print("FAIL modest mass lead should eliminate (ratio~0.83)")
+		return 1
+	# Still need a real size gap: mass ratio 0.75 → radius ~0.866 > 0.85.
+	sim = MunchiesSim.new()
+	sim.setup_empty(1, 40.0)
+	sim.config = cfg
+	sim.holes.clear()
+	sim.holes.append(MunchiesSim.make_hole(1, 0.0, 0.0, false, 0))
+	sim.holes.append(MunchiesSim.make_hole(2, 0.2, 0.0, true, 1))
+	sim.holes[0]["mass"] = 100.0
+	sim.holes[0]["radius"] = 10.0
+	sim.holes[1]["mass"] = 75.0
+	sim.holes[1]["radius"] = sqrt(75.0)
+	for i in 180:
+		sim.step({1: Vector2.ZERO, 2: Vector2.ZERO}, 1.0 / 60.0)
+	if not bool(sim.holes[1]["alive"]):
+		print("FAIL near-equal radii should not eliminate (ratio~0.87)")
+		return 1
+	print("ok player swallow modest lead")
 	return 0
 
 
